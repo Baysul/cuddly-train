@@ -38,6 +38,7 @@ internal sealed class Counters
     public NotifierStats Notifier;
     public AllocatorStats Allocator;
     public SortStats Sort;
+    public BoneStats Bones;
 
     public static Counters Read()
     {
@@ -46,6 +47,7 @@ internal sealed class Counters
         Native.GetStats(out counters.Notifier);
         Native.GetStats(out counters.Allocator);
         Native.GetStats(out counters.Sort);
+        Native.GetStats(out counters.Bones);
         return counters;
     }
 }

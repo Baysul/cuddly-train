@@ -27,6 +27,7 @@ enum {
     XP_ERR_GLOBALS = -8, /* Notifier.Link and Unlink use different globals */
     XP_ERR_MEMORY = -10,
     XP_ERR_CHAIN = -11, /* too many reloaded builds wrap the allocator */
+    XP_ERR_CPU = -12,   /* no AVX */
 };
 
 typedef struct HavokStats {
@@ -64,6 +65,11 @@ typedef struct SortStats {
     uint64_t calls, records, passes, extra_copies, small, fallbacks, verified, mismatches;
     int32_t installed, verify, last_error, version;
 } SortStats;
+
+typedef struct BoneStats {
+    uint64_t parts, bones, verified, mismatches; /* counted while verifying only */
+    int32_t installed, verify, last_error, version;
+} BoneStats;
 
 static inline void count_atomic(uint64_t *counter, uint64_t amount)
 {

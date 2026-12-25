@@ -38,6 +38,64 @@ _Static_assert(offsetof(HavokPose, local_in_sync) == 0x39 && sizeof(Transform) =
 /* hkaPose::calculateBoneModelSpace: brings a dirty bone's model transform up to date and returns it. */
 typedef Transform *(*calculate_fn)(HavokPose *pose, int bone);
 
+/* ---- Models ---- */
+
+typedef struct PartialSkeleton {
+    uint8_t unknown_000[0x148];
+    HavokPose *pose;
+    uint8_t unknown_150[0xe0];
+} PartialSkeleton;
+
+typedef struct Skeleton {
+    uint8_t unknown_00[0x20];
+    Transform transform;
+    uint16_t partial_count;
+    uint8_t unknown_52[0x16];
+    const PartialSkeleton *partials;
+} Skeleton;
+
+/* Kernel::ShaderResourceBuffer */
+typedef struct Buffer {
+    uint8_t unknown_00[0x38];
+    uint32_t size, flags;
+    void *d3d_buffers[3]; /* indexed by *g_d3d_index */
+    uint8_t unknown_58[0x30];
+    float *staging;
+    float *mapped;
+} Buffer;
+#define BUFFER_IS_DYNAMIC 0x11 /* written through `mapped`, others through `staging` */
+
+typedef struct ModelPart {
+    uint8_t unknown_00[0x50];
+    Transform transform;
+    const PartialSkeleton *partials;
+    uint32_t partial_count;
+    Buffer *buffers[2]; /* one per frame parity */
+    uint8_t unknown_a0[0x10];
+    uint16_t view, view_slot;
+    const float *inverse_binds; /* 3x4 per bone */
+    const uint16_t *bones;      /* partial skeleton << 12 | bone in it */
+    uint32_t bone_count;
+    uint8_t changed, previously_changed;
+    const Skeleton *skeleton;
+} ModelPart;
+
+/* Render::Manager holds an array of these. */
+typedef struct View {
+    uint8_t unknown_00[0x28];
+    struct {
+        const uint8_t *camera; /* its matrix is at +0x10 */
+        uint8_t unknown_08[0x10];
+    } slots[15];
+} View;
+#define MANAGER_FRAME_PARITY 0x38384 /* byte offset; selects the ModelPart buffer */
+
+_Static_assert(sizeof(PartialSkeleton) == 0x230 && sizeof(View) == 0x190, "");
+_Static_assert(offsetof(Skeleton, partial_count) == 0x50 && offsetof(Skeleton, partials) == 0x68, "");
+_Static_assert(offsetof(Buffer, staging) == 0x88 && offsetof(Buffer, mapped) == 0x90, "");
+_Static_assert(offsetof(ModelPart, buffers) == 0x90 && offsetof(ModelPart, inverse_binds) == 0xb8, "");
+_Static_assert(offsetof(ModelPart, changed) == 0xcc && offsetof(ModelPart, skeleton) == 0xd0, "");
+
 /* ---- Graphics resources ---- */
 
 /* Kernel::Notifier, the base of every graphics resource. */

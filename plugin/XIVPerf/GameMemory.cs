@@ -10,6 +10,9 @@ internal static class GameMemory
     public static (nint Start, nint End) Text(ISigScanner scanner) =>
         Range(scanner, scanner.TextSectionOffset, scanner.TextSectionSize);
 
+    public static (nint Start, nint End) ReadOnlyData(ISigScanner scanner) =>
+        Range(scanner, scanner.RDataSectionOffset, scanner.RDataSectionSize);
+
     /// <summary>What an instruction refers to with the 4-byte displacement at the given offset.</summary>
     public static unsafe nint TargetOf(nint instruction, int displacementOffset)
     {

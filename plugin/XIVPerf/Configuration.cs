@@ -10,4 +10,5 @@ public sealed class Configuration : IPluginConfiguration
     public bool NotifierSkip = true;
     public bool TempAllocator = true;
     public bool CommandSort = true;
+    public bool BoneMatrices = true;
 }

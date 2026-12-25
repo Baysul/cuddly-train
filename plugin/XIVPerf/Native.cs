@@ -51,6 +51,7 @@ internal static class Native
         -8 => "Notifier.Link and Unlink use different lists",
         -10 => "out of memory",
         -11 => "too many reloads (restart the game)",
+        -12 => "this processor lacks AVX",
         _ => $"error {result}",
     };
 
@@ -79,6 +80,11 @@ internal static class Native
     [DllImport(Dll, EntryPoint = "xp_sort_uninstall")] public static extern int SortUninstall();
     [DllImport(Dll, EntryPoint = "xp_sort_set_verify")] public static extern void SortSetVerify(bool on);
     [DllImport(Dll, EntryPoint = "xp_sort_get_stats")] public static extern void GetStats(out SortStats stats);
+
+    [DllImport(Dll, EntryPoint = "xp_bones_install")] public static extern int BonesInstall(nint upload, nint rdataStart, nint rdataEnd);
+    [DllImport(Dll, EntryPoint = "xp_bones_uninstall")] public static extern int BonesUninstall();
+    [DllImport(Dll, EntryPoint = "xp_bones_set_verify")] public static extern void BonesSetVerify(bool on);
+    [DllImport(Dll, EntryPoint = "xp_bones_get_stats")] public static extern void GetStats(out BoneStats stats);
 }
 
 // The layouts of plugin/native/src/xivperf.h.
@@ -107,5 +113,11 @@ internal struct AllocatorStats
 internal struct SortStats
 {
     public ulong Calls, Records, Passes, ExtraCopies, Small, Fallbacks, Verified, Mismatches;
+    public int Installed, Verify, LastError, Version;
+}
+
+internal struct BoneStats
+{
+    public ulong Parts, Bones, Verified, Mismatches;
     public int Installed, Verify, LastError, Version;
 }
