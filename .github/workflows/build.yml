@@ -70,15 +70,15 @@ jobs:
           if [ -n "$VERSION_OVERRIDE" ]; then
             args+=("-p:Version=${VERSION_OVERRIDE}")
           fi
-          dotnet build XIVPerf/XIVPerf.csproj "${args[@]}"
+          dotnet build plugin/XIVPerf/XIVPerf.csproj "${args[@]}"
 
       - name: Verify packaged plugin bundle
         id: verify
         run: |
           set -euo pipefail
-          zip_path="XIVPerf/bin/Release/XIVPerf/latest.zip"
-          manifest_path="XIVPerf/bin/Release/XIVPerf/XIVPerf.json"
-          native_path="XIVPerf/bin/Release/xivperf_native.dll"
+          zip_path="plugin/XIVPerf/bin/Release/XIVPerf/latest.zip"
+          manifest_path="plugin/XIVPerf/bin/Release/XIVPerf/XIVPerf.json"
+          native_path="plugin/XIVPerf/bin/Release/xivperf_native.dll"
 
           test -f "$zip_path"
           test -f "$manifest_path"
@@ -113,8 +113,8 @@ jobs:
         with:
           name: XIVPerf-${{ steps.verify.outputs.assembly_version }}
           path: |
-            XIVPerf/bin/Release/XIVPerf/latest.zip
-            XIVPerf/bin/Release/XIVPerf/XIVPerf.json
+            plugin/XIVPerf/bin/Release/XIVPerf/latest.zip
+            plugin/XIVPerf/bin/Release/XIVPerf/XIVPerf.json
           retention-days: 90
 
       - name: Publish GitHub Release
@@ -134,8 +134,8 @@ jobs:
           else
             tag="v${ASM_VER}"
           fi
-          zip_path="XIVPerf/bin/Release/XIVPerf/latest.zip"
-          manifest_path="XIVPerf/bin/Release/XIVPerf/XIVPerf.json"
+          zip_path="plugin/XIVPerf/bin/Release/XIVPerf/latest.zip"
+          manifest_path="plugin/XIVPerf/bin/Release/XIVPerf/XIVPerf.json"
           changelog=$(jq -r '.Changelog // ""' "$manifest_path")
           notes=$(printf "XIVPerf %s (Dalamud API %s)\n\n%s\n\n- \`latest.zip\` SHA-256: \`%s\`\n- \`xivperf_native.dll\` SHA-256: \`%s\`\n" \
             "$ASM_VER" "$API_LVL" "$changelog" "$ZIP_SHA" "$NATIVE_SHA")
