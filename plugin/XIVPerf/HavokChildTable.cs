@@ -1,61 +1,52 @@
-using System;
+using System.Collections.Generic;
 using Dalamud.Plugin.Services;
 
 namespace XIVPerf;
 
-/// <summary>Replaces hkaPose::accessBoneModelSpace's scan for a bone's children with a per-skeleton table (native
-/// code; docs/research/client-crowd-performance.md, "The Havok child scan").</summary>
-internal sealed class HavokChildTable : IDisposable
+/// <summary>docs/research/engine-patches.md, "Havok child table".</summary>
+internal sealed class HavokChildTable : EnginePatch
 {
-    // FFXIVClientStructs hkaPose.AccessBoneModelSpace is "48 8B C4 89 50 10 53 57"; longer here so it is unique.
     private const string AccessSignature =
         "48 8B C4 89 50 10 53 57 48 81 EC B8 00 00 00 48 89 68 18 48 8B D9 48 89 70 E8 48 8B 01 4C 63 CA 45 85 C0";
-    // FFXIVClientStructs hkaPose.CalculateBoneModelSpace: a call to it; ScanText resolves the call's target.
-    private const string CalculateSignature = "E8 ?? ?? ?? ?? 0F 28 2F";
 
-    private readonly IPluginLog log;
-    private readonly nint access;
-    private readonly nint calculate;
+    private nint access;
 
-    public string Status { get; private set; } = "not installed";
-    public bool Installed => Native.GetStats().Installed != 0;
-
-    public HavokChildTable(ISigScanner scanner, IPluginLog log)
+    public HavokChildTable(ISigScanner scanner, IPluginLog log) : base(log) => Find(() =>
     {
-        this.log = log;
-        if (Installed)   // left installed by an earlier instance whose Dispose did not run (same native module)
-            Status = "installed";
-        try
+        access = scanner.ScanText(AccessSignature);
+        log.Information($"hkaPose::accessBoneModelSpace at {access:X}");
+    });
+
+    public override string Name => "Havok child table";
+    public override string Command => "havok";
+    public override string Description => "Speeds up skeleton bone lookups that posing plugins trigger every frame in crowds.";
+    public override string VerifyLabel => "Check every call against the original scan (slow)";
+
+    public override bool Enabled => Stats.Installed != 0;
+    public override bool Verify { get => Stats.Verify != 0; set => Native.HavokSetVerify(value); }
+    public override ref bool Setting(Configuration config) => ref config.HavokChildTable;
+
+    private static HavokStats Stats
+    {
+        get
         {
-            access = scanner.ScanText(AccessSignature);
-            calculate = scanner.ScanText(CalculateSignature);
-            log.Information($"hkaPose::accessBoneModelSpace at {access:X}, calculateBoneModelSpace at {calculate:X}");
-        }
-        catch (Exception e)
-        {
-            Status = $"signature not found: {e.Message}";
-            log.Warning(e, "Havok child table: signature not found");
+            Native.GetStats(out HavokStats stats);
+            return stats;
         }
     }
 
-    public void SetEnabled(bool on)
-    {
-        if (on == Installed || (on && access == 0))   // removing needs no address: the native side keeps it
-            return;
-        var r = on ? Native.HavokInstall(access, calculate) : Native.HavokUninstall();
-        if (on && r == -3)
-        {
-            // The native side checked the function's bytes and reads the callee from its own call instruction;
-            // the signature result is only a cross-check.
-            log.Warning($"calculateBoneModelSpace from the signature ({calculate:X}) is not the one the function calls; using the function's own");
-            r = Native.HavokInstall(access, 0);
-        }
-        Status = r == 0 ? (on ? "installed" : "not installed") : Native.Describe(r);
-        if (r == 0)
-            log.Information($"Havok child table {(on ? "installed" : "removed")}");
-        else
-            log.Warning($"Havok child table {(on ? "install" : "removal")} failed: {Status}");
-    }
+    protected override int Install() => Native.HavokInstall(access);
+    protected override int Uninstall() => Native.HavokUninstall();
 
-    public void Dispose() => SetEnabled(false);
+    public override IEnumerable<string> Details(FrameRates rates)
+    {
+        var stats = Stats;
+        return
+        [
+            $"Per frame: {rates.PerFrame(s => s.Havok.Fast):0} calls from the table, {rates.PerFrame(s => s.Havok.Fallback):0} "
+                + $"to the original, {rates.PerFrame(s => s.Havok.Propagate):0} propagating (original)",
+            $"Checked {stats.Verified:N0} calls, {stats.Mismatches} disagreed",
+            $"{stats.Tables} tables built, {stats.Rebuilds} rebuilt, {stats.Evictions} evicted; {stats.Bytes / 1024.0:0.0} KiB",
+        ];
+    }
 }

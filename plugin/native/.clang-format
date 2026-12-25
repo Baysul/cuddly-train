@@ -1,0 +1,13 @@
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 120
+BreakBeforeBraces: Linux
+BreakBeforeBinaryOperators: NonAssignment
+AllowShortFunctionsOnASingleLine: None
+AllowShortEnumsOnASingleLine: true
+AlignConsecutiveMacros: None
+IndentCaseLabels: false
+SortIncludes: Never
+ReflowComments: false
+SpacesBeforeTrailingComments: 2
+Cpp11BracedListStyle: true

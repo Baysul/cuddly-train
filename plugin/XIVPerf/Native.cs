@@ -5,179 +5,107 @@ using System.Security.Cryptography;
 
 namespace XIVPerf;
 
-/// <summary>xivperf_native.dll (plugin/native/xivperf_native.c). The DLL is never unloaded: game threads may still be
-/// inside its code after a patch is removed.</summary>
-internal static unsafe class Native
+/// <summary>The exports of xivperf_native.dll (plugin/native/src).</summary>
+internal static class Native
 {
-    public const int ExpectedVersion = 5;
-    public const int ErrorWait = -9;
+    public const int Ok = 0;
 
-    [StructLayout(LayoutKind.Sequential)]
-    public struct Stats
-    {
-        public ulong Fast, Fallback, Propagate, Verified, Mismatches, Tables, Rebuilds, Bytes, Evictions;
-        public int Installed, Verify, LastError, Version;
-    }
+    private const string Dll = "xivperf_native";
+    private const int ExpectedVersion = 6;
 
-    [StructLayout(LayoutKind.Sequential)]
-    public struct NotifierStats
-    {
-        public ulong LinksSkipped, LinksPassed, Unlinks, Checked, Flips, Stale, LastFlipNode;
-        public int Skipped, ListedAtEnable, IdleAtEnable, WorkingAtEnable, UnrecognisedAtEnable, Installed, Active,
-                   LastError, LastFlipGate, Reserved;
-    }
+    private static nint library;
 
-    [StructLayout(LayoutKind.Sequential)]
-    public struct AllocStats
-    {
-        public ulong FastAllocs, FastFrees, FallbackAllocs, FallbackFrees, CentralHits, CentralMisses, ArenaFull, Corrupt;
-        public long LiveBlocks, LiveBytes;
-        public ulong CommittedBytes;
-        public int SlabsUsed, SlabsMax, ActiveThreads, ExitedThreads, Installed, Active, ChainDepth, LastError;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct SortStats
-    {
-        public ulong Calls, Records, Passes, ExtraCopies, Small, Fallbacks, Verified, Mismatches;
-        public int Installed, Verify, LastError, Version;
-    }
-
-    private static delegate* unmanaged<int> version;
-    private static delegate* unmanaged<nint, nint, int> havokInstall;
-    private static delegate* unmanaged<int> havokUninstall;
-    private static delegate* unmanaged<int, void> havokSetVerify;
-    private static delegate* unmanaged<void> newFrame;
-    private static delegate* unmanaged<Stats*, void> getStats;
-    private static delegate* unmanaged<nint, nint, nint, nint, nint, nint, int> notifierInstall;
-    private static delegate* unmanaged<int> notifierUninstall;
-    private static delegate* unmanaged<int, int> notifierSetActive;
-    private static delegate* unmanaged<int, void> notifierWatch;
-    private static delegate* unmanaged<NotifierStats*, void> notifierGetStats;
-    private static delegate* unmanaged<nint, nint, nint, nint, nint, nint, int> allocInstall;
-    private static delegate* unmanaged<int, int> allocSetActive;
-    private static delegate* unmanaged<int> allocUninstall;
-    private static delegate* unmanaged<AllocStats*, void> allocGetStats;
-    private static delegate* unmanaged<nint, nint, int> sortInstall;
-    private static delegate* unmanaged<int> sortUninstall;
-    private static delegate* unmanaged<int, void> sortSetVerify;
-    private static delegate* unmanaged<SortStats*, void> sortGetStats;
+    static Native() => NativeLibrary.SetDllImportResolver(typeof(Native).Assembly, (name, _, _) => name == Dll ? library : 0);
 
     public static string? LoadedFrom { get; private set; }
 
-    /// <summary>Loads a content-named copy of the DLL, so rebuilding the plugin never rewrites a file the game has
-    /// mapped. The same build is the same module: after a plugin reload its caches and counters are still there (the
-    /// patches themselves are removed on unload and installed again).</summary>
-    public static void Load(string pluginDir, string copyDir)
+    /// <summary>Loads a copy named after its content, because a loaded DLL must not be overwritten by a rebuild. It is
+    /// never unloaded: game threads may still be in it after a patch is removed.</summary>
+    public static void Load(string pluginDirectory, string copyDirectory)
     {
-        var bytes = File.ReadAllBytes(Path.Combine(pluginDir, "xivperf_native.dll"));
-        var name = $"xivperf_native_{Convert.ToHexString(SHA256.HashData(bytes))[..16].ToLowerInvariant()}.dll";
-        Directory.CreateDirectory(copyDir);
-        var copy = Path.Combine(copyDir, name);
+        var bytes = File.ReadAllBytes(Path.Combine(pluginDirectory, $"{Dll}.dll"));
+        var hash = Convert.ToHexString(SHA256.HashData(bytes))[..16].ToLowerInvariant();
+        var copy = Path.Combine(copyDirectory, $"{Dll}_{hash}.dll");
         if (!File.Exists(copy))
         {
-            var tmp = copy + ".tmp";
-            File.WriteAllBytes(tmp, bytes);
-            File.Move(tmp, copy, true);
+            Directory.CreateDirectory(copyDirectory);
+            File.WriteAllBytes($"{copy}.tmp", bytes);
+            File.Move($"{copy}.tmp", copy, true);
         }
-        var lib = NativeLibrary.Load(copy);
-        version = (delegate* unmanaged<int>)NativeLibrary.GetExport(lib, "xp_version");
-        if (version() != ExpectedVersion)
-            throw new InvalidOperationException($"{name} is version {version()}, expected {ExpectedVersion}");
-        havokInstall = (delegate* unmanaged<nint, nint, int>)NativeLibrary.GetExport(lib, "xp_havok_install");
-        havokUninstall = (delegate* unmanaged<int>)NativeLibrary.GetExport(lib, "xp_havok_uninstall");
-        havokSetVerify = (delegate* unmanaged<int, void>)NativeLibrary.GetExport(lib, "xp_havok_set_verify");
-        newFrame = (delegate* unmanaged<void>)NativeLibrary.GetExport(lib, "xp_new_frame");
-        getStats = (delegate* unmanaged<Stats*, void>)NativeLibrary.GetExport(lib, "xp_get_stats");
-        notifierInstall = (delegate* unmanaged<nint, nint, nint, nint, nint, nint, int>)NativeLibrary.GetExport(lib, "xp_notifier_install");
-        notifierUninstall = (delegate* unmanaged<int>)NativeLibrary.GetExport(lib, "xp_notifier_uninstall");
-        notifierSetActive = (delegate* unmanaged<int, int>)NativeLibrary.GetExport(lib, "xp_notifier_set_active");
-        notifierWatch = (delegate* unmanaged<int, void>)NativeLibrary.GetExport(lib, "xp_notifier_watch");
-        notifierGetStats = (delegate* unmanaged<NotifierStats*, void>)NativeLibrary.GetExport(lib, "xp_notifier_get_stats");
-        allocInstall = (delegate* unmanaged<nint, nint, nint, nint, nint, nint, int>)NativeLibrary.GetExport(lib, "xp_alloc_install");
-        allocSetActive = (delegate* unmanaged<int, int>)NativeLibrary.GetExport(lib, "xp_alloc_set_active");
-        allocUninstall = (delegate* unmanaged<int>)NativeLibrary.GetExport(lib, "xp_alloc_uninstall");
-        allocGetStats = (delegate* unmanaged<AllocStats*, void>)NativeLibrary.GetExport(lib, "xp_alloc_get_stats");
-        sortInstall = (delegate* unmanaged<nint, nint, int>)NativeLibrary.GetExport(lib, "xp_sort_install");
-        sortUninstall = (delegate* unmanaged<int>)NativeLibrary.GetExport(lib, "xp_sort_uninstall");
-        sortSetVerify = (delegate* unmanaged<int, void>)NativeLibrary.GetExport(lib, "xp_sort_set_verify");
-        sortGetStats = (delegate* unmanaged<SortStats*, void>)NativeLibrary.GetExport(lib, "xp_sort_get_stats");
+        library = NativeLibrary.Load(copy);
         LoadedFrom = copy;
+        if (Version() != ExpectedVersion)
+            throw new InvalidOperationException($"{copy} is version {Version()}, expected {ExpectedVersion}");
+        Marshal.PrelinkAll(typeof(Native));
     }
 
-    public static int HavokInstall(nint accessBoneModelSpace, nint calculateBoneModelSpace) =>
-        havokInstall(accessBoneModelSpace, calculateBoneModelSpace);
-
-    public static int HavokUninstall() => havokUninstall();
-
-    public static void HavokSetVerify(bool on) => havokSetVerify(on ? 1 : 0);
-
-    public static void NewFrame() => newFrame();
-
-    public static Stats GetStats()
+    public static string Describe(int result) => result switch
     {
-        Stats s;
-        getStats(&s);
-        return s;
-    }
-
-    public static int NotifierInstall(nint link, nint unlink, nint textStart, nint textEnd, nint imageStart, nint imageEnd) =>
-        notifierInstall(link, unlink, textStart, textEnd, imageStart, imageEnd);
-
-    public static int NotifierUninstall() => notifierUninstall();
-
-    public static int NotifierSetActive(bool on) => notifierSetActive(on ? 1 : 0);
-
-    public static void NotifierWatch(int count) => notifierWatch(count);
-
-    public static NotifierStats GetNotifierStats()
-    {
-        NotifierStats s;
-        notifierGetStats(&s);
-        return s;
-    }
-
-    public static int AllocInstall(nint tempAlloc, nint hybridVtbl, nint heapVtbl, nint poolVtbl, nint textStart, nint textEnd) =>
-        allocInstall(tempAlloc, hybridVtbl, heapVtbl, poolVtbl, textStart, textEnd);
-
-    public static int AllocSetActive(bool on) => allocSetActive(on ? 1 : 0);
-
-    public static int AllocUninstall() => allocUninstall();
-
-    public static AllocStats GetAllocStats()
-    {
-        AllocStats s;
-        allocGetStats(&s);
-        return s;
-    }
-
-    public static int SortInstall(nint deviceGather, nint contextGather) => sortInstall(deviceGather, contextGather);
-
-    public static int SortUninstall() => sortUninstall();
-
-    public static void SortSetVerify(bool on) => sortSetVerify(on ? 1 : 0);
-
-    public static SortStats GetSortStats()
-    {
-        SortStats s;
-        sortGetStats(&s);
-        return s;
-    }
-
-    public static string Describe(int code) => code switch
-    {
-        0 => "ok",
+        Ok => "ok",
         -1 => "bad address",
-        -2 => "the function's code differs from the build this patch was written for (another hook, or a game update)",
-        -3 => "calculateBoneModelSpace differs from the one the function calls",
-        -4 => "no free memory within 2 GB of the function for the jump stub",
-        -5 => "VirtualProtect failed",
+        -2 => "the game's code is not what this patch was written for (another hook, or a game update)",
+        -4 => "no free memory near the function",
+        -5 => "the code could not be made writable",
         -6 => "the code changed while patching",
-        -7 => "invalid state for this operation",
-        -8 => "Notifier.Link and Unlink disagree on the list globals",
-        -9 => "turning on in a moment",
+        -7 => "invalid state",
+        -8 => "Notifier.Link and Unlink use different lists",
         -10 => "out of memory",
-        -11 => "TempAllocator hot-reload vtable chain limit reached (restart the game)",
-        _ => $"error {code}",
+        -11 => "too many reloads (restart the game)",
+        _ => $"error {result}",
     };
+
+    [DllImport(Dll, EntryPoint = "xp_version")] private static extern int Version();
+    [DllImport(Dll, EntryPoint = "xp_new_frame")] public static extern void NewFrame();
+
+    [DllImport(Dll, EntryPoint = "xp_havok_install")] public static extern int HavokInstall(nint access);
+    [DllImport(Dll, EntryPoint = "xp_havok_uninstall")] public static extern int HavokUninstall();
+    [DllImport(Dll, EntryPoint = "xp_havok_set_verify")] public static extern void HavokSetVerify(bool on);
+    [DllImport(Dll, EntryPoint = "xp_get_stats")] public static extern void GetStats(out HavokStats stats);
+
+    [DllImport(Dll, EntryPoint = "xp_notifier_install")]
+    public static extern int NotifierInstall(nint link, nint unlink, nint textStart, nint textEnd, nint imageStart, nint imageEnd);
+    [DllImport(Dll, EntryPoint = "xp_notifier_uninstall")] public static extern int NotifierUninstall();
+    [DllImport(Dll, EntryPoint = "xp_notifier_set_active")] public static extern int NotifierSetActive(bool on);
+    [DllImport(Dll, EntryPoint = "xp_notifier_watch")] public static extern void NotifierWatch(int count);
+    [DllImport(Dll, EntryPoint = "xp_notifier_get_stats")] public static extern void GetStats(out NotifierStats stats);
+
+    [DllImport(Dll, EntryPoint = "xp_alloc_install")]
+    public static extern int AllocatorInstall(nint allocator, nint hybridVtable, nint heapVtable, nint poolVtable, nint textStart, nint textEnd);
+    [DllImport(Dll, EntryPoint = "xp_alloc_uninstall")] public static extern int AllocatorUninstall();
+    [DllImport(Dll, EntryPoint = "xp_alloc_set_active")] public static extern int AllocatorSetActive(bool on);
+    [DllImport(Dll, EntryPoint = "xp_alloc_get_stats")] public static extern void GetStats(out AllocatorStats stats);
+
+    [DllImport(Dll, EntryPoint = "xp_sort_install")] public static extern int SortInstall(nint deviceGather, nint contextGather);
+    [DllImport(Dll, EntryPoint = "xp_sort_uninstall")] public static extern int SortUninstall();
+    [DllImport(Dll, EntryPoint = "xp_sort_set_verify")] public static extern void SortSetVerify(bool on);
+    [DllImport(Dll, EntryPoint = "xp_sort_get_stats")] public static extern void GetStats(out SortStats stats);
+}
+
+// The layouts of plugin/native/src/xivperf.h.
+
+internal struct HavokStats
+{
+    public ulong Fast, Fallback, Propagate, Verified, Mismatches, Tables, Rebuilds, Bytes, Evictions;
+    public int Installed, Verify, LastError, Version;
+}
+
+internal struct NotifierStats
+{
+    public ulong LinksSkipped, LinksPassed, Checked, Flips, Stale, LastFlipNode;
+    public int Skipped, ListedAtEnable, IdleAtEnable, WorkingAtEnable, UnrecognisedAtEnable;
+    public int Installed, Active, LastError, LastFlipKind, Reserved;
+}
+
+internal struct AllocatorStats
+{
+    public ulong FastAllocs, FastFrees, FallbackAllocs, FallbackFrees, CentralHits, CentralMisses, ArenaFull, Corrupt;
+    public long LiveBlocks, LiveBytes;
+    public ulong CommittedBytes;
+    public int SlabsUsed, SlabsMax, ActiveThreads, ExitedThreads, Installed, Active, ChainDepth, LastError;
+}
+
+internal struct SortStats
+{
+    public ulong Calls, Records, Passes, ExtraCopies, Small, Fallbacks, Verified, Mismatches;
+    public int Installed, Verify, LastError, Version;
 }
