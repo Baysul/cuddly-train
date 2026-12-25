@@ -43,6 +43,7 @@ public sealed class Plugin : IDalamudPlugin
             Start(new TempAllocator(SigScanner, Log));
             Start(new CommandSort(SigScanner, Log));
             Start(new BoneMatrices(SigScanner, Log));
+            Start(new JobList(SigScanner, Log));
 
             mainWindow = new MainWindow(this);
             windows.AddWindow(mainWindow);

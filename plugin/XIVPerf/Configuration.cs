@@ -11,4 +11,5 @@ public sealed class Configuration : IPluginConfiguration
     public bool TempAllocator = true;
     public bool CommandSort = true;
     public bool BoneMatrices = true;
+    public bool JobList = true;
 }

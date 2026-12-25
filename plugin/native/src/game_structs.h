@@ -137,6 +137,62 @@ typedef struct Context {
 _Static_assert(sizeof(CommandBlock) == 0x4000 && offsetof(CommandBlock, next) == 0x3ff0, "");
 _Static_assert(offsetof(CommandList, block_count) == 0x14 && sizeof(CommandList) == 0x18, "");
 
+/* ---- Job pool ---- */
+
+typedef struct Task {
+    void (*const *vtable)(struct Task *); /* [1] Execute */
+} Task;
+
+typedef struct Worker {
+    uint8_t unknown_00[0x28];
+    struct Pool *pool;
+    int32_t index;
+    uint8_t quit, skip;
+    volatile LONG pending; /* not 0: awake, or about to look at the queue */
+    HANDLE wake;
+} Worker;
+
+typedef struct Pool {
+    void *vtable;
+    Worker **workers;
+    uint32_t worker_count;
+    uint8_t unknown_14[0x2c];
+    HANDLE idle;
+} Pool;
+
+typedef struct TaskManager {
+    void *vtable;
+    Pool pool;
+    uint8_t unknown_50[0x18];
+    const float *default_delta_time;
+} TaskManager;
+
+typedef struct QueueEntry {
+    uint8_t unknown_00[0x38];
+    /* Called under the queue lock when a worker takes the entry. Leaves the entry queued unless *left becomes 0. */
+    Task *(*claim)(void *object, const uint64_t *function, void **argument, int *left);
+    void *object;
+    uint64_t function[2];
+    uint8_t direct[0x20];
+    float delta_time;
+    void *context, *event;
+    uint8_t use_context;
+} QueueEntry;
+
+#define QUEUE_ENTRIES 128
+typedef struct Queue {
+    volatile uint32_t write, read;
+    CRITICAL_SECTION lock;
+    QueueEntry entries[QUEUE_ENTRIES];
+} Queue;
+
+_Static_assert(offsetof(Worker, pending) == 0x38 && offsetof(Worker, wake) == 0x40, "");
+_Static_assert(offsetof(Pool, worker_count) == 0x10 && offsetof(Pool, idle) == 0x40, "");
+_Static_assert(offsetof(TaskManager, default_delta_time) == 0x68, "");
+_Static_assert(offsetof(QueueEntry, direct) == 0x58 && offsetof(QueueEntry, delta_time) == 0x78, "");
+_Static_assert(offsetof(QueueEntry, use_context) == 0x90 && sizeof(QueueEntry) == 0x98, "");
+_Static_assert(offsetof(Queue, entries) == 0x30, "");
+
 /* ---- Client.Graphics.Temp.Allocator ---- */
 
 /* AllocatorHybrid, which holds an AllocatorHeap and an AllocatorPool. */

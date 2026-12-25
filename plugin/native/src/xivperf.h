@@ -71,6 +71,15 @@ typedef struct BoneStats {
     int32_t installed, verify, last_error, version;
 } BoneStats;
 
+typedef struct JobStats {
+    uint64_t calls, tasks;
+    uint64_t helpers;      /* workers that joined */
+    uint64_t caller_tasks; /* tasks run by the calling thread */
+    uint64_t fallbacks;
+    int32_t installed, last_error, version;
+    int32_t ticks_per_task;
+} JobStats;
+
 static inline void count_atomic(uint64_t *counter, uint64_t amount)
 {
     __atomic_fetch_add(counter, amount, __ATOMIC_RELAXED);

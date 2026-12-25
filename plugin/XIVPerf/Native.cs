@@ -85,6 +85,10 @@ internal static class Native
     [DllImport(Dll, EntryPoint = "xp_bones_uninstall")] public static extern int BonesUninstall();
     [DllImport(Dll, EntryPoint = "xp_bones_set_verify")] public static extern void BonesSetVerify(bool on);
     [DllImport(Dll, EntryPoint = "xp_bones_get_stats")] public static extern void GetStats(out BoneStats stats);
+
+    [DllImport(Dll, EntryPoint = "xp_exec_install")] public static extern int JobsInstall(nint executeJobList);
+    [DllImport(Dll, EntryPoint = "xp_exec_uninstall")] public static extern int JobsUninstall();
+    [DllImport(Dll, EntryPoint = "xp_exec_get_stats")] public static extern void GetStats(out JobStats stats);
 }
 
 // The layouts of plugin/native/src/xivperf.h.
@@ -120,4 +124,10 @@ internal struct BoneStats
 {
     public ulong Parts, Bones, Verified, Mismatches;
     public int Installed, Verify, LastError, Version;
+}
+
+internal struct JobStats
+{
+    public ulong Calls, Tasks, Helpers, CallerTasks, Fallbacks;
+    public int Installed, LastError, Version, TicksPerTask;
 }
